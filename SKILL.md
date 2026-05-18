@@ -78,7 +78,7 @@ Full-lifecycle Instagram content automation: intelligence → ideation → produ
 | Status | `/socioverse status` | Health check, usage stats, connected accounts |
 | Intel | `/socioverse intel` | Competitor scrape + analysis + intelligence brief |
 | Ideate | `/socioverse ideate` | Generate ideas → push to IdeaPad |
-| Review | `/socioverse review` | Pull IdeaPad, show accepted/pending, iterate |
+| Review | `/socioverse review` | Pull IdeaPad, show approved/rejected/pending, iterate |
 | Produce | `/socioverse produce` | Accepted ideas → scripts/carousels → Content Bank |
 | Schedule | `/socioverse schedule` | Content Bank → scheduled Instagram posts |
 | Pipeline | `/socioverse pipeline` | Full orchestration (intel→ideate→pause→produce→schedule) |
@@ -317,7 +317,8 @@ POST /v1/ideapad/notes/create
   "title": "{hook}",
   "body": "**Format:** {format}\n**Angle:** {angle}\n**Pillar:** {pillar}\n**Impact:** {impact}\n\n---\n\n{expanded concept if available}",
   "tags": ["{format}", "{pillar}", "batch-{date}"],
-  "color": "{color based on format: reel=purple, carousel=green, static=yellow}"
+  "color": "{color based on format: reel=purple, carousel=green, static=yellow}",
+  "source": "skill"
 }
 ```
 
@@ -332,7 +333,7 @@ This adds detailed concept breakdown, suggested visuals, and script outline.
 
 ### Output:
 Display the idea table with all 10 ideas. Confirm pushed to IdeaPad. Tell user:
-> "{count} ideas pushed to your IdeaPad. Open Socioverse → IdeaPad to accept or reject. Then run `/socioverse review` to pull accepted ideas and produce content."
+> "{count} ideas pushed to your IdeaPad. Open Socioverse → IdeaPad to approve or reject. Then run `/socioverse review` to pull approved ideas and produce content."
 
 ---
 
@@ -340,13 +341,13 @@ Display the idea table with all 10 ideas. Confirm pushed to IdeaPad. Tell user:
 
 **Command:** `/socioverse review [--status STATUS] [--iterate]`
 
-Pulls the current state of IdeaPad and shows what's been accepted/rejected.
+Pulls the current state of IdeaPad and shows what's been approved/rejected.
 
 ### Parameters:
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--status` | all | Filter: accepted, rejected, pending |
-| `--iterate` | false | Iterate on accepted ideas (expand, refine) |
+| `--status` | all | Filter: approved, rejected, draft, expanded |
+| `--iterate` | false | Iterate on approved ideas (expand, refine) |
 | `--batch` | latest | Which batch to review (date or "all") |
 
 ### Steps:
@@ -363,7 +364,7 @@ Group by status and batch tag.
 ┌─────────────────────────────────────────────────┐
 │ IDEAPAD REVIEW - Batch 2026-05-17               │
 ├─────────────────────────────────────────────────┤
-│ ✅ Accepted (4)                                  │
+│ ✅ Approved (4)                                  │
 │   1. "I automated my entire..." [Reel]          │
 │   2. "Stop posting at 9am..." [Carousel]        │
 │   3. "My client fired me..." [Reel]             │
@@ -374,7 +375,7 @@ Group by status and batch tag.
 │   6. "Here's my morning..." [Static]            │
 │   7. "Unpopular opinion..." [Carousel]          │
 ├─────────────────────────────────────────────────┤
-│ ⏳ Pending (3)                                   │
+│ ⏳ Draft/Expanded (3)                            │
 │   8. "I spent 47 hours..." [Reel]               │
 │   9. "Your competitors..." [Carousel]           │
 │  10. "The real reason..." [Reel]                │
@@ -383,7 +384,7 @@ Group by status and batch tag.
 
 #### Step 3: Iterate on Accepted (if --iterate)
 
-For each accepted idea, use AI chat to expand:
+For each approved idea, use AI chat to expand:
 ```
 POST /v1/ideapad/chat
 {
@@ -410,12 +411,12 @@ Display review dashboard. If `--iterate`, show expanded briefs. Prompt:
 
 **Command:** `/socioverse produce [--ideas ID1,ID2] [--format FORMAT] [--push-to-bank]`
 
-Takes accepted ideas and produces full content - scripts, carousels (HTML→PNG), captions (short+long) - then pushes to Content Bank.
+Takes approved ideas and produces full content - scripts, carousels (HTML→PNG), captions (short+long) - then pushes to Content Bank.
 
 ### Parameters:
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--ideas` | all accepted | Specific idea IDs to produce |
+| `--ideas` | all approved | Specific idea IDs to produce |
 | `--format` | auto | Force format: reel, carousel, static |
 | `--push-to-bank` | true | Auto-push to Content Bank |
 | `--generate-caption` | true | Auto-generate captions via /write-caption logic |
@@ -426,7 +427,7 @@ Takes accepted ideas and produces full content - scripts, carousels (HTML→PNG)
 
 #### Step 1: Load Accepted Ideas
 ```
-GET /v1/ideapad/notes?status=accepted
+GET /v1/ideapad/notes?status=approved
 ```
 Or if `--ideas` specified, fetch each:
 ```
@@ -756,7 +757,7 @@ Runs `/socioverse ideate --from-intel --count {N}` internally.
 > "Ideas pushed to IdeaPad. Review and accept/reject in Socioverse UI. Then: `/socioverse pipeline --resume review`"
 
 **Phase 3 - Review + Iterate (auto):**
-Runs `/socioverse review --iterate` internally. Expands accepted ideas.
+Runs `/socioverse review --iterate` internally. Expands approved ideas.
 
 **Phase 4 - Production (auto):**
 Runs `/socioverse produce --push-to-bank` internally.
