@@ -1,6 +1,6 @@
 ---
 name: socioverse
-version: "1.0.0"
+version: "1.2.0"
 license: Apache-2.0
 description: Full Instagram content engine powered by the Socioverse API. Runs competitor intelligence, AI ideation, content production (carousels + captions), scheduling, DM automation, lead management, and weekly reporting - all end-to-end. Use when the user wants to run the content pipeline, generate ideas, schedule posts, manage automations, handle leads, send DMs, analyze competitors, manage the content bank, use IdeaPad, generate reports, create carousels, write captions, or do anything with Socioverse programmatically. Trigger on phrases like "socioverse", "schedule post", "run pipeline", "generate ideas", "push to ideapad", "content bank", "automate DMs", "lead magnet", "competitor analysis", "weekly report", "instagram insights", "create carousel", "write caption".
 compatibility: "Claude Code >=1.0, skills.sh marketplace, ClawHub marketplace, Vercel Labs skills ecosystem"
@@ -165,18 +165,74 @@ GET /v1/knowledge
 ```
 Read all knowledge documents to understand the user's brand voice, audience, and positioning. This context informs all downstream generation.
 
-#### Step 2: Scrape Competitors
+#### Step 2: Scrape Competitors (async)
 ```
 POST /v1/competitors/scrape
 { "batch_size": 12, "post_types": ["reel", "carousel", "image"] }
 ```
 If `--competitors` specified, add `"competitor_ids": [...]`.
 
-#### Step 3: Get Scraped Posts
+Response includes `pipeline_run_id`. The scrape runs asynchronously - the response returns BEFORE the posts are queryable. Do not try to read scraped-posts immediately.
+
+#### Step 3: Wait for the scrape run to finish, then read posts
+
+Poll the pipeline run until terminal:
+```
+GET /v1/content-studio/pipeline-runs/{pipeline_run_id}
+```
+Response includes:
+- `status`: `running | completed | failed | cancelled`
+- `is_terminal`: `true` when status is completed/failed/cancelled
+- `items_processed`, `items_failed`: scrape progress
+- `posts_attached`: count of scraped_posts created by this run
+
+Poll every 3-5s until `is_terminal: true`. Typical scrape runs complete in 30-90s depending on batch size.
+
+Then fetch the actual posts:
+```
+GET /v1/content-studio/scraped-posts?pipeline_run_id={pipeline_run_id}&limit=50
+```
+Or all unprocessed posts across runs:
 ```
 GET /v1/content-studio/scraped-posts?status=unprocessed&limit=50
 ```
-Sort by engagement metrics. Select top N for analysis.
+
+Sort by engagement (response is already ordered by `created_at desc`; sort client-side by `views_count + likes_count*3 + comments_count*5` for engagement-weighted ranking).
+
+**scraped_posts response schema:**
+```json
+{
+  "id": "uuid",
+  "competitor_id": "uuid",
+  "ig_username": "handle",
+  "ig_post_id": "DYrrccWCqNR",
+  "post_url": "https://www.instagram.com/reel/DYrrccWCqNR/",
+  "shortcode": "DYrrccWCqNR",
+  "post_type": "reel | image | carousel",
+  "caption": "...",
+  "views_count": 50000,
+  "likes_count": 3200,
+  "comments_count": 124,
+  "thumbnail_url": "https://...",
+  "permanent_thumbnail_url": "https://cdn.socioverse.io/...",
+  "video_url": "https://...",
+  "image_urls": ["...", "..."] ,
+  "carousel_count": 5,
+  "is_ad": false,
+  "is_paid_partnership": false,
+  "is_affiliate": false,
+  "outlier_score": 2.4,
+  "status": "unprocessed | analyzing | analyzed | failed",
+  "posted_at": "2026-03-07T20:00:00Z",
+  "created_at": "2026-03-07T22:00:00Z",
+  "transcript": "Verbatim spoken + on-screen text",
+  "transcript_status": "pending | available | unavailable | failed",
+  "transcribed_at": "..."
+}
+```
+**Field-naming gotcha:** counts are `views_count`, `likes_count`, `comments_count` (with the `s`) - NOT `view_count` / `like_count` / `comment_count`. Instagram does NOT expose share or save counts to third-party scrapers, so there is no `shares_count` or `saves_count`. The `shortcode` field is derived server-side from `post_url`.
+
+The transcript appears once the reel has been analyzed via `POST /v1/videos/analyze`. Use the transcript verbatim when building intelligence briefs - it's the actual hook delivery and word-for-word framing the competitor used, which is more replicable than a paraphrased summary. For image/carousel posts, transcript is always null (status stays `pending`).
 
 #### Step 4: Analyze Top Posts
 For each of the top `--analyze-count` posts:
@@ -184,12 +240,46 @@ For each of the top `--analyze-count` posts:
 POST /v1/videos/analyze
 { "scraped_post_id": "{id}" }
 ```
-This extracts hooks, structure, emotional triggers, CTAs, and format patterns.
+This produces **structural "Emotional DNA"** of the post (not a transcript). The verbatim transcript - the literal words spoken / shown - lives separately on `scraped_posts.transcript` and is written as a side-effect of the same call.
+
+So after analyze you have two complementary artifacts per reel:
+- `scraped_posts.transcript` - what was said, word for word
+- `analyzed_reels.analysis` - why it works (hook formula, psychological mechanism, structural blueprint, etc.)
 
 #### Step 5: Generate Intelligence Brief
 ```
 GET /v1/content-studio/analyzed-posts?limit=20
 ```
+
+**analyzed-posts response schema:**
+```json
+{
+  "id": "uuid",
+  "scraped_post_id": "uuid",
+  "raw_idea": "Abstract reusable template (e.g. 'Public failure reframed as proof of expertise')",
+  "analysis": {
+    "emotional_core": "Relatable struggle - validation",
+    "psychological_mechanism": "Loss aversion via missed-opportunity framing",
+    "metaphor_meaning": "none",
+    "structural_blueprint": "Hook → contradiction → reveal → CTA",
+    "hook_formula": "Bold counterclaim + proof tease",
+    "transformation_arc": "Viewer starts believing X, ends believing Y",
+    "emotional_journey": "inadequacy → recognition → hope → motivation",
+    "replication_guide": "Apply hook structure to your niche",
+    "non_negotiable_elements": "Vulnerability + concrete proof",
+    "visual_elements": "Direct-to-camera, natural light",
+    "audio_elements": "Conversational pacing, no music",
+    "tone": "..."
+  },
+  "metadata": { "topic": "Marketing", "tags": ["hooks"], "audience": "Solo founders", "multimodal_analysis": true, "post_type": "reel" },
+  "status": "unprocessed | refining | refined | failed",
+  "source_type": "reel | image | carousel",
+  "scheduled_post_id": null,
+  "created_at": "...",
+  "processed_at": null
+}
+```
+**Note:** `analysis` is returned as a JSON object directly (not a stringified blob). For image/carousel posts, sub-keys shift slightly: `visual_composition`, `color_psychology`, `slide_narrative_arc`, `swipe_triggers`, `information_architecture` may appear instead of `audio_elements`. Status meanings: `unprocessed` = analysis ready but no idea generated yet; `refined` = idea was generated from this analysis.
 
 Synthesize into an intelligence brief:
 
@@ -670,10 +760,32 @@ POST /v1/posts/schedule
   "scheduled_at": "{ISO 8601 UTC timestamp}",
   "instagram_account_id": "{account_id}",
   "media_url": "{media_url from content bank}",
-  "media_type": "{reel|image|carousel}",
+  "media_type": "{reel|image|carousel|story}",
   "thumbnail_url": "{thumbnail if reel}"
 }
 ```
+`media_type` accepts: `reel`, `image`, `carousel`, or `story`. For `story`, omit/leave caption empty — stories do not display feed captions.
+
+##### Posting Stories (v1)
+Stories use a dedicated endpoint that pulls from the same scheduled_posts → create-instagram-container → publish-instagram-reel pipeline.
+
+```
+POST /v1/stories/post
+{
+  "instagram_account_id": "{account_id}",
+  "image_url": "{publicly reachable JPEG/PNG, ideally 1080x1920 9:16}",
+  "scheduled_at": "{ISO 8601 UTC, OR omit to publish ASAP}",
+  "content_bank_item_id": "{optional, links the story back to its bank source}"
+}
+```
+- Stories expire 24h after publish (Meta).
+- v1 limitations (Meta API): no stickers, link sticker, polls, music, mention sticker, or carousel stories. Only static image. Add stickers/links manually if needed.
+- Quota: 100 published API posts per IG account per 24h, shared across feed posts + reels + stories.
+
+```
+GET /v1/stories
+```
+Returns the workspace's last 30 days of scheduled / published stories.
 
 #### Step 6: Update Content Bank Status
 ```
@@ -825,17 +937,56 @@ POST /v1/automations/create
 }
 ```
 
-**Story Reply:**
+**Story Reply (any text):**
 ```
 POST /v1/automations/create
 {
   "name": "Story Reply Engagement",
   "trigger_type": "story_reply",
   "instagram_account_id": "{id}",
-  "message_text": "{custom response}",
+  "trigger_params": {},
+  "message_text": "Thanks for replying to my story 🙌",
   "is_active": true
 }
 ```
+Triggers when anyone replies to your story with text (24h messaging window applies, like Meta's policy).
+
+**Story Reply (keyword-filtered):**
+```
+POST /v1/automations/create
+{
+  "name": "Send the guide on story reply",
+  "trigger_type": "story_reply",
+  "instagram_account_id": "{id}",
+  "trigger_params": {
+    "keywords": ["guide", "send", "yes"]
+  },
+  "message_text": "Here's your guide 👉 {{link}}",
+  "is_active": true
+}
+```
+The reply text is matched case-insensitively against the keyword list. Leave `keywords` off to match every reply.
+
+**Story Reply (specific story only, e.g. one with a CTA):**
+```
+POST /v1/automations/create
+{
+  "name": "Reply to launch story = early access",
+  "trigger_type": "story_reply",
+  "instagram_account_id": "{id}",
+  "trigger_params": {
+    "story_id": "<ig_story_media_id>",
+    "keywords": ["yes"]
+  },
+  "message_text": "Welcome to early access ✨"
+}
+```
+
+Implementation notes (for debugging story-reply automations):
+- The Meta webhook field is `messages` (NOT a separate story webhook). Socioverse detects `message.reply_to.story` for replies and `message.attachments[0].type === 'story_mention'` for mentions.
+- All story DMs respect the standard 24-hour messaging window, the 200 DMs/hour cap, and the 1-DM-per-user-per-24h limit on story-triggered automations.
+- Story reactions / GIF replies do NOT trigger a webhook (Meta limitation). Only text replies work.
+- Private accounts mentioning you in a story will NOT trigger a webhook unless you follow them back.
 
 #### `update` - Update automation
 ```
@@ -1067,6 +1218,7 @@ Useful for agencies automating client delivery: generate report, then email via 
 ```
 GET /v1/instagram/insights
 ```
+**Insights window limitation (Meta Graph API):** `media_list` only includes the most recent ~12 posts with per-post `insights_data` (reach, likes, comments, saves, shares). Instagram does NOT retain per-post insights for older media via the Graph API, so for an account with 96 posts only the most recent ~12 will have `insights_data`. Use `daily_metrics` + `reach_time_series` for account-level history; per-post insights for older posts cannot be retrieved.
 Response includes:
 ```json
 {
@@ -1150,9 +1302,36 @@ For power users who want granular control over the content pipeline:
 
 ### Browse scraped posts:
 ```
-GET /v1/content-studio/scraped-posts?post_type=reel&status=unprocessed&competitor_id={id}
+GET /v1/content-studio/scraped-posts?post_type=reel&status=unprocessed&competitor_id={id}&pipeline_run_id={run_id}&transcript_status=available
 GET /v1/content-studio/scraped-posts/{id}
 ```
+Supported filters: `post_type` (reel/image/carousel), `status` (unprocessed/analyzing/analyzed/failed), `competitor_id`, `pipeline_run_id` (matches the scrape_batch_id from the scrape run), `transcript_status` (pending/available/unavailable/failed). Full response schema is in Mode 2 Step 3 above.
+
+### Poll async pipeline runs:
+```
+GET /v1/content-studio/pipeline-runs?pipeline_type=scrape&status=running
+GET /v1/content-studio/pipeline-runs/{id}
+```
+`POST /v1/competitors/scrape` and `POST /v1/content-studio/run-pipeline` are async and return a `pipeline_run_id`. Poll the `:id` endpoint every 3-5s until `is_terminal: true`, then read the results from scraped-posts / analyzed-posts.
+
+**Reel transcript fields** (populated by `/v1/videos/analyze` for reel-type posts):
+```json
+{
+  "id": "uuid",
+  "post_type": "reel",
+  "status": "analyzed",
+  "transcript": "Most creators think more posting equals more growth. But here's what nobody tells you...",
+  "transcript_status": "available",
+  "transcribed_at": "2026-03-08T10:00:00Z"
+}
+```
+`transcript_status` values:
+- `pending` - never analyzed yet, or non-reel post (default)
+- `available` - transcript text present in `transcript`
+- `unavailable` - reel had no spoken words or on-screen text (silent / music-only)
+- `failed` - Gemini multimodal upload failed and analysis fell back to text-only; re-run `/v1/videos/analyze` after a CDN refresh to retry
+
+Transcripts are NOT extracted for `image` or `carousel` posts - those will always have `transcript_status: "pending"` and `transcript: null`.
 
 ### Browse analyzed posts:
 ```
@@ -1286,6 +1465,8 @@ Set-and-forget engagement automation.
 | GET | `/v1/content-studio/analyzed-posts/:id` | content_studio |
 | GET | `/v1/content-studio/ideas` | content_studio |
 | PATCH | `/v1/content-studio/ideas/:id` | content_studio |
+| GET | `/v1/content-studio/pipeline-runs` | content_studio |
+| GET | `/v1/content-studio/pipeline-runs/:id` | content_studio |
 | POST | `/v1/content-studio/run-pipeline` | content_studio |
 | GET | `/v1/automations` | automations |
 | POST | `/v1/automations/create` | automations |
