@@ -1,6 +1,6 @@
 ---
 name: socioverse
-version: "1.2.0"
+version: "1.2.1"
 license: Apache-2.0
 description: Full Instagram content engine powered by the Socioverse API. Runs competitor intelligence, AI ideation, content production (carousels + captions), scheduling, DM automation, lead management, and weekly reporting - all end-to-end. Use when the user wants to run the content pipeline, generate ideas, schedule posts, manage automations, handle leads, send DMs, analyze competitors, manage the content bank, use IdeaPad, generate reports, create carousels, write captions, or do anything with Socioverse programmatically. Trigger on phrases like "socioverse", "schedule post", "run pipeline", "generate ideas", "push to ideapad", "content bank", "automate DMs", "lead magnet", "competitor analysis", "weekly report", "instagram insights", "create carousel", "write caption".
 compatibility: "Claude Code >=1.0, skills.sh marketplace, ClawHub marketplace, Vercel Labs skills ecosystem"
@@ -232,6 +232,8 @@ Sort by engagement (response is already ordered by `created_at desc`; sort clien
 ```
 **Field-naming gotcha:** counts are `views_count`, `likes_count`, `comments_count` (with the `s`) - NOT `view_count` / `like_count` / `comment_count`. Instagram does NOT expose share or save counts to third-party scrapers, so there is no `shares_count` or `saves_count`. The `shortcode` field is derived server-side from `post_url`.
 
+**Ranking:** prefer `outlier_score` (the over-performance signal vs. the creator's own baseline, observed range ~0.10-5.42) over raw `views_count`. View counts can lag or read 0 on freshly scraped reels depending on the upstream scraper payload; `outlier_score`, `likes_count`, and `comments_count` are reliable. Sort top posts by `outlier_score` desc.
+
 The transcript appears once the reel has been analyzed via `POST /v1/videos/analyze`. Use the transcript verbatim when building intelligence briefs - it's the actual hook delivery and word-for-word framing the competitor used, which is more replicable than a paraphrased summary. For image/carousel posts, transcript is always null (status stays `pending`).
 
 #### Step 4: Analyze Top Posts
@@ -245,6 +247,8 @@ This produces **structural "Emotional DNA"** of the post (not a transcript). The
 So after analyze you have two complementary artifacts per reel:
 - `scraped_posts.transcript` - what was said, word for word
 - `analyzed_reels.analysis` - why it works (hook formula, psychological mechanism, structural blueprint, etc.)
+
+**How transcription is triggered (important):** transcription is NOT automatic on scrape and there is NO separate `/transcribe` endpoint. It happens *only* as a side-effect of `POST /v1/videos/analyze` on a reel. Freshly scraped reels stay `transcript_status:"pending"` with empty `transcript` until you analyze them. Flow: `scrape` → poll `pipeline-runs` → `videos/analyze` each reel → re-read `scraped-posts`, now `transcript_status:"available"`. If analyze fails (e.g. transient Gemini overload), the post is left analyzable again - just re-call `videos/analyze`; the gateway now surfaces the real underlying error (e.g. `Gemini API error: 503`) instead of a generic message.
 
 #### Step 5: Generate Intelligence Brief
 ```
