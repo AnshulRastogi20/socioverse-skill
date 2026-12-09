@@ -34,7 +34,7 @@ _No app-wide routes in this product._
 | GET | `/v1/reports/automation` | reports | reports.view |  | `get_automation_report` | Daily DMs sent and failed, top automations, V2 run outcomes and sequence enrolments for a range of at most 90 days. Optional instagram_account_id narrows to one account. Input: query: **from**, **to**, instagram_account_id. |
 <!-- END GENERATED -->
 
-## Content Studio (Direct Access)
+## Studio (Direct Access)
 
 For power users who want granular control over the content pipeline:
 
@@ -43,7 +43,7 @@ For power users who want granular control over the content pipeline:
 GET /v1/content-studio/scraped-posts?post_type=reel&status=unprocessed&competitor_id={id}&pipeline_run_id={run_id}&transcript_status=available
 GET /v1/content-studio/scraped-posts/{id}
 ```
-Supported filters: `post_type` (reel/image/carousel), `status` (unprocessed/analyzing/analyzed/failed), `competitor_id`, `pipeline_run_id` (matches the scrape_batch_id from the scrape run), `transcript_status` (pending/available/unavailable/failed). Full response schema is in Mode 2 Step 3 above.
+Supported filters: `post_type` (reel/image/carousel), `status` (unprocessed/analyzing/analyzed/failed), `competitor_id`, `pipeline_run_id` (matches the scrape_batch_id from the scrape run), `transcript_status` (pending/available/unavailable/failed). Full response schema is in `content-engine-modes.md`, Mode 2 Step 3.
 
 ### Delete scraped posts (hard delete):
 ```
@@ -58,7 +58,7 @@ Bulk delete mirrors the GET filters. An unfiltered request without `?all=true` r
 GET /v1/content-studio/pipeline-runs?pipeline_type=scrape&status=running
 GET /v1/content-studio/pipeline-runs/{id}
 ```
-`POST /v1/competitors/scrape` and `POST /v1/content-studio/run-pipeline` are async and return a `pipeline_run_id`. Poll the `:id` endpoint every 3-5s until `is_terminal: true`, then read the results from scraped-posts / analyzed-posts.
+`POST /v1/competitors/scrape` and `POST /v1/content-studio/run-pipeline` are async and return `data.pipeline_run_id`. Poll the `:id` endpoint every 3-5s until `is_terminal: true` or `status: "partial"` (finished with some failures; `is_terminal` stays false), then read the results from scraped-posts / analyzed-posts.
 
 **Reel transcript fields** (populated by `/v1/videos/analyze` for reel-type posts):
 ```json
@@ -140,7 +140,7 @@ POST /v1/content-studio/pipeline-runs/{id}/cancel
 Returns `{ "success": true, "data": { "cancelled": true } }`.
 
 ### Retry failed pipeline:
-`POST /v1/content-studio/pipeline-runs/{id}/retry` does not work with an API key today: the retry service accepts only a signed-in app session, so it returns 502 `INTERNAL_ERROR` "Unauthorized". Tell the user to retry from Content Studio in the app, or start a new run with `POST /v1/content-studio/run-pipeline` and `start_from_step`.
+`POST /v1/content-studio/pipeline-runs/{id}/retry` does not work with an API key today: the retry service accepts only a signed-in app session, so it returns 502 `INTERNAL_ERROR` "Unauthorized". Tell the user to retry from Studio → Pipelines in the app, or start a new run with `POST /v1/content-studio/run-pipeline` and `start_from_step`.
 
 ### Get quota and usage stats:
 ```
@@ -188,7 +188,7 @@ For a LINKED slot, changing the date/time reschedules the underlying post.
 ```
 POST /v1/calendar/{id}/produce
 ```
-Pushes the idea into the pipeline and generates a **reference script** (in Content Studio →
+Pushes the idea into the pipeline and generates a **reference script** (in Studio →
 Scripts); status → `producing`. It does NOT produce the video — the user films/edits it and
 attaches the finished media (attach-media) to mark the slot `ready`. Response includes
 `script_id` (and `script_error` if script generation failed and needs a manual retry).
@@ -282,7 +282,7 @@ POST /v1/reports/generate
 }
 ```
 **Note:** Takes 15-60 seconds. Set HTTP timeout to 90s+.
-Response: `{ "success": true, "report_id": "uuid", "pdf_url": "https://cdn.socioverse.io/reports/uuid.pdf", "report_url": "https://cdn.socioverse.io/reports/uuid.html", "email_sent_at": null, "email_error": null, "recipient": null, "data": {...} }`. `pdf_url` is the PDF, `report_url` the HTML page.
+Response: `{ "success": true, "data": { "success": true, "report_id": "uuid", "pdf_url": "https://cdn.socioverse.io/reports/uuid.pdf", "report_url": "https://cdn.socioverse.io/reports/uuid.html", "email_sent_at": null, "email_error": null, "recipient": null, "data": {...} }, "meta": {...} }`. `pdf_url` is the PDF, `report_url` the HTML page.
 
 #### `--send` - Email report to client
 ```
@@ -297,7 +297,7 @@ Useful for agencies automating client delivery: generate report, then email via 
 ```
 GET /v1/instagram/insights
 ```
-**Insights window limitation (Meta Graph API):** `media_list` only includes the most recent ~12 posts with per-post `insights_data` (reach, likes, comments, saves, shares). Instagram does NOT retain per-post insights for older media via the Graph API, so for an account with 96 posts only the most recent ~12 will have `insights_data`. Use `daily_metrics` + `reach_time_series` for account-level history; per-post insights for older posts cannot be retrieved.
+**Insights window limitation:** the endpoint itself fetches only the 12 most recent posts into `media_list`, each with `insights_data` (reach, likes, comments, saved, shares, views). Older posts are not fetched by this endpoint. It always reads the most recently connected active Instagram account (query params are ignored). Use `daily_metrics` + `reach_time_series` for account-level history.
 Response includes:
 ```json
 {
@@ -307,13 +307,13 @@ Response includes:
     "cities": [{ "name": "Mumbai", "value": 1200 }],
     "countries": [{ "name": "IN", "value": 8500 }]
   },
-  "media_list": [{ "id": "media_123", "media_type": "REELS", "insights_data": { "reach": 5600, "likes": 340 } }],
+  "media_list": [{ "id": "media_123", "media_type": "VIDEO", "media_product_type": "REELS", "insights_data": { "reach": 5600, "likes": 340, "saved": 12 } }],
   "account_info": { "ig_user_id": "12345", "username": "mybrand", "followers_count": 45200 }
 }
 ```
 Display:
 - Follower count + growth
-- Reach and impressions (daily)
+- Reach and accounts engaged (daily)
 - Top performing content by reach
 - Audience demographics (cities, countries)
 - Engagement rate per media type
@@ -353,7 +353,7 @@ Read a single script to get its body.
 
 ---
 
-## Content Studio: scheduled pipeline settings
+## Studio: scheduled pipeline settings
 
 ```
 GET /v1/content-studio/automation-settings
@@ -369,16 +369,16 @@ not a 404.
 
 ---
 
-## Content Studio: Account Analysis
+## Studio: Account Analysis
 
 ```
-GET  /v1/content-studio/account-analysis?status=complete
+GET  /v1/content-studio/account-analysis?status=completed
 GET  /v1/content-studio/account-analysis/{id}
 POST /v1/content-studio/account-analysis   { ig_username, posts_limit? }
 ```
 
 The POST returns **202 immediately** with the run id and does not block. Poll the
-row's `status` (`scraping` → `analysing` → `complete`) or read the full row for
+row's `status` (`scraping` → `analysing` → `completed`, or `failed` / `cancelled`) or read the full row for
 `profile`, `stats`, `posts` and `report`.
 
 **It costs real money.** The crawl is billable, so a run already live for the
@@ -386,7 +386,7 @@ same username returns **200 with `already_running: true`** and the existing run'
 id rather than starting a second one. Never retry a POST hoping for a new run -
 read the id you were handed. It also requires the `account_analysis` plan feature
 and consumes `reels_analysis` quota: one credit per 25 posts requested
-(`posts_limit`), minimum one, so a 1,000-post crawl costs 10.
+(`posts_limit`), minimum one, so a 1,000-post crawl costs 40.
 
 ---
 
@@ -402,7 +402,7 @@ MCP server: `POST https://api.socioverse.io/v1/mcp`, JSON-RPC 2.0, Authorization
 - `GET /v1/calendar/summary?from=YYYY-MM-DD&to=YYYY-MM-DD`: exact database counts by pre-production status, optional owned instagram_account_id. These count plans, not Instagram publishes. Linked jobs own their actual status and date.
 - `GET /v1/reports/delivery`: weekly_report_enabled and report_recipient_email for this workspace.
 - `PATCH /v1/reports/delivery`: at least one of weekly_report_enabled (boolean), report_recipient_email (valid address, or empty to clear when disabled). Requires weekly_reports feature and active/trialing billing. Enabling authorizes future weekly email delivery across connected accounts.
-- Calendar creation now validates dates, times and ownership of linked account, idea and media. Legacy ideapad_note_id maps to content_idea_id. Invalid/foreign references return an error before insertion: `400 INVALID_ARGUMENTS` for a malformed value (the message names the field), `404 NOT_FOUND` for an `instagram_account_id`, `content_idea_id` or `content_bank_item_id` the workspace does not own, `403 FORBIDDEN` when a slot is linked to a publishing job or weekly reports are not on the plan. `POST /v1/calendar/plan` and `PATCH /v1/calendar/:id` answer the same way.
+- Calendar creation now validates dates, times and ownership of linked account, idea and media. Legacy ideapad_note_id maps to content_idea_id. Invalid/foreign references return an error before insertion: `400 INVALID_ARGUMENTS` for a malformed value (the message names the field), `404 NOT_FOUND` for an `instagram_account_id`, `content_idea_id` or `content_bank_item_id` the workspace does not own, `403 FORBIDDEN` when weekly reports are not on the plan. `POST /v1/calendar/plan` answers the same way. `PATCH /v1/calendar/:id` returns 400/404 the same way (only `instagram_account_id` is checked; it ignores `content_idea_id` and `content_bank_item_id`), but a slot linked to a publishing job is rescheduled with its post, or gets `409 CONFLICT` when that post is published or mid-publish. The agent tools return `403 FORBIDDEN` for a linked slot.
 
 Agent writes: plan_calendar_slot, update_calendar_slot, delete_calendar_slot, attach_calendar_media, generate_weekly_report, update_report_delivery_settings. Every write validates a preview and revalidates on confirm; delete_calendar_slot and update_report_delivery_settings always require human approval. Trial access stays read-only.
 

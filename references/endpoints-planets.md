@@ -23,7 +23,7 @@ python3 scripts/socioverse_api.py --method POST --path /v1/planets/bookings --id
 python3 scripts/socioverse_api.py --method GET --path /v1/planets/bookings/$BOOKING_ID
 python3 scripts/socioverse_api.py --method POST --path /v1/planets/bookings/$BOOKING_ID/reschedule --idempotency-key move-$BOOKING_ID-1 --data '{"start_at":"2026-10-08T11:00:00Z"}'
 python3 scripts/socioverse_api.py --method POST --path /v1/planets/bookings/$BOOKING_ID/cancel --idempotency-key cancel-$BOOKING_ID --data '{"reason":"Moved to email"}'
-python3 scripts/socioverse_api.py --method GET --path /v1/planets/activity --params '{"cursor":"$CURSOR"}'
+python3 scripts/socioverse_api.py --method GET --path /v1/planets/activity --params "{\"cursor\":\"$CURSOR\"}"
 ```
 
 ## App-wide routes
@@ -112,9 +112,9 @@ python3 scripts/socioverse_api.py --method GET --path /v1/planets/activity --par
 
 Use `/v1/planets/pages` and `/v1/planets/products`. The routes below keep working until 2027-03-31 and send `Deprecation`/`Sunset` headers.
 
-## Bio Link Management
+## Biolink profile (deprecated)
 
-Quick access to bio link profile:
+Legacy access to the old biolink profile (replaced by Planet pages):
 
 ```
 GET  /v1/biolink/profile

@@ -83,6 +83,9 @@ def mcp_call(tool: str, args: dict) -> dict:
         sys.exit(2)
     content = result.get("result", {}).get("content", [])
     text = content[0].get("text") if content else "{}"
+    if result.get("result", {}).get("isError"):
+        print(text or "tool error", file=sys.stderr)
+        sys.exit(2)
     try:
         return json.loads(text)
     except ValueError:

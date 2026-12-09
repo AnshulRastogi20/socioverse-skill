@@ -5,7 +5,7 @@ description: Operate every Socioverse product through its API - DM automations, 
 compatibility: "Claude Code >=1.0, skills.sh marketplace, ClawHub marketplace, Vercel Labs skills ecosystem"
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, WebFetch, Agent
 metadata:
-  version: "2.0.0"
+  version: "2.0.1"
   author: AnshulRastogi20
   tags:
     - instagram
@@ -102,7 +102,7 @@ Full scope-to-tool map: [mcp-tools](references/mcp-tools.md).
 | Schedule | `/socioverse schedule` | Content Bank → scheduled posts | [content-engine-modes](references/content-engine-modes.md) |
 | Pipeline | `/socioverse pipeline` | Intel → ideate → pause → produce → schedule | [content-engine-modes](references/content-engine-modes.md) |
 | Automate | `/socioverse automate` | DM automations, flows, chat menu, sequences, templates | [endpoints-dm-leads](references/endpoints-dm-leads.md) |
-| Leads | `/socioverse leads` | Lead Bank, interactions, messaging, lead magnets, analytics | [endpoints-dm-leads](references/endpoints-dm-leads.md) |
+| Leads | `/socioverse leads` | Leads, interactions, messaging, lead magnets, analytics | [endpoints-dm-leads](references/endpoints-dm-leads.md) |
 | Planets | `/socioverse planets` | Pages, catalog, bookings, forms, customers, finance, activity | [endpoints-planets](references/endpoints-planets.md) |
 | Report | `/socioverse report` | Dashboard reports and saved weekly reports | [endpoints-studio-calendar-reports](references/endpoints-studio-calendar-reports.md) |
 | Workspace | `/socioverse workspace` | Home, profile, Team, billing reads, referrals, webhooks | [endpoints-workspace](references/endpoints-workspace.md) |
@@ -145,7 +145,7 @@ Full scope-to-tool map: [mcp-tools](references/mcp-tools.md).
 ## References
 
 - [auth-and-scopes](references/auth-and-scopes.md) - keys, scopes, permissions, aliases, environment
-- [endpoints-dm-leads](references/endpoints-dm-leads.md) - DM, flows, templates, sequences, Lead Bank, lead magnets
+- [endpoints-dm-leads](references/endpoints-dm-leads.md) - DM, flows, templates, sequences, Leads, lead magnets
 - [endpoints-planets](references/endpoints-planets.md) - every Planets route, rules and the booking flow
 - [endpoints-studio-calendar-reports](references/endpoints-studio-calendar-reports.md) - Studio, Calendar, Reports
 - [endpoints-workspace](references/endpoints-workspace.md) - Home, profile, Team, billing, referrals, webhooks

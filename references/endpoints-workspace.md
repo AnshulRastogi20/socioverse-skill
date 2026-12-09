@@ -62,9 +62,9 @@ POST /v1/webhooks/create
 | `lead.updated` | Lead info changed |
 | `message.sent` | DM delivered successfully |
 | `message.failed` | DM delivery failed |
-| `automation.triggered` | Automation fired for a user |
+| `automation.triggered` | Automation fired for a user, or created via `POST /v1/automations/create` (`payload.action = "created"`) |
 | `sequence.completed` | All sequence steps done |
-| `report.generated` | Weekly report ready |
+| `report.generated` | Report generated via `POST /v1/reports/generate` |
 | `report.sent` | Report emailed |
 | `lead_magnet.generated` | PDF lead magnet ready |
 | `calendar.slot.created` | A calendar slot was planned |
@@ -72,10 +72,24 @@ POST /v1/webhooks/create
 | `calendar.slot.produced` | A slot entered production (pushed to pipeline) |
 | `calendar.slot.ready` | Produced media attached — slot ready to schedule |
 | `calendar.slot.scheduled` | A slot graduated into a real scheduled post |
+| `calendar.slot.published` | A slot's linked post went live |
+| `dm.automation.published`, `dm.automation.disabled` | A DM flow was published or disabled |
+| `dm.run.started`, `dm.run.waiting`, `dm.run.completed`, `dm.run.failed`, `dm.run.cancelled`, `dm.run.handed_over` | A DM flow run changed state |
+| `dm.message.sent`, `dm.message.failed`, `dm.message.seen`, `dm.message.reacted`, `dm.message.replied` | A flow DM was sent, failed, seen, reacted to or replied to |
+| `dm.lead.email_captured`, `dm.lead.phone_captured` | A flow captured an email or phone number |
+| `dm.account.webhook_degraded`, `dm.account.rate_paused`, `dm.account.token_expired`, `dm.account.profile_drift` | A connected Instagram account needs attention |
+| `planet.form.submitted` | A Planet form was submitted (needs `planets_forms`) |
+| `planet.booking.created`, `planet.booking.rescheduled`, `planet.booking.cancelled` | A booking was confirmed, moved or cancelled (needs `planets_bookings`) |
+| `planet.order.created`, `planet.order.paid`, `planet.order.refunded` | An order was created, paid and delivered, or refunded (needs `planets_customers`) |
+| `planet.order.refund_check` | Sent before a creator refund; answer `{"refund_allowed": true}` within 8 s or the refund is refused. Explicit subscription only, `*` does not opt in (needs `planets_customers`) |
+| `planet.attendee.checked_in` | An event ticket was checked in (needs `planets_customers`) |
+
+Subscribing to a `planet.*` event (or `*`) needs the key to also hold that event's Planets scope, or the call returns 403 `INSUFFICIENT_SCOPE`.
 
 ### Verify webhooks:
-All payloads are signed with HMAC-SHA256. Check `X-Socioverse-Signature`
-against your webhook secret (`whsec_*`) and deduplicate delivery retries by
+All payloads are signed with HMAC-SHA256. `X-Socioverse-Signature` is
+`sha256=<hex HMAC-SHA256 of the raw body keyed with your webhook secret (whsec_*)>`;
+the event name is in `X-Socioverse-Event`. Verify the signature and deduplicate delivery retries by
 `X-Socioverse-Event-Id`. Failed deliveries retry with bounded backoff and move
 to `dead` after five attempts.
 

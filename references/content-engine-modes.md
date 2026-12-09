@@ -15,7 +15,7 @@ Performs a full account health check.
 4. `GET /v1/instagram/accounts` - connected accounts
 5. `GET /v1/competitors` - tracked competitors count
 6. `GET /v1/automations` - active automations count
-7. `GET /v1/leads?limit=1` - total leads (from pagination meta)
+7. `GET /v1/leads/summary` - total leads (`data.total`)
 
 ### Output:
 Present a dashboard table:
@@ -63,11 +63,11 @@ Read all knowledge documents to understand the user's brand voice, audience, and
 #### Step 2: Scrape Competitors (async)
 ```
 POST /v1/competitors/scrape
-{ "batch_size": 12, "post_types": ["reel", "carousel", "image"] }
+{ "max_reels_per_competitor": 12, "post_types": ["reel", "carousel", "image"] }
 ```
-If `--competitors` specified, add `"competitor_ids": [...]`.
+`max_reels_per_competitor` is capped at 50 by the worker. If `--competitors` is specified, add `"settings": { "competitor_ids": [...] }` (a top-level `competitor_ids` is ignored and every active competitor is scraped).
 
-Response includes `pipeline_run_id`. The scrape runs asynchronously - the response returns BEFORE the posts are queryable. Do not try to read scraped-posts immediately.
+Response includes `data.pipeline_run_id` (proxied routes wrap the function's output as `{ success, data, meta }`). The scrape runs asynchronously - the response returns BEFORE the posts are queryable. Do not try to read scraped-posts immediately.
 
 #### Step 3: Wait for the scrape run to finish, then read posts
 
@@ -76,12 +76,12 @@ Poll the pipeline run until terminal:
 GET /v1/content-studio/pipeline-runs/{pipeline_run_id}
 ```
 Response includes:
-- `status`: `running | completed | failed | cancelled`
-- `is_terminal`: `true` when status is completed/failed/cancelled
+- `status`: `queued | running | completed | partial | failed | cancelled`
+- `is_terminal`: `true` only when status is completed/failed/cancelled. A `partial` run (finished with some failures) keeps `is_terminal: false`, so also stop polling on `status: "partial"`
 - `items_processed`, `items_failed`: scrape progress
 - `posts_attached`: count of scraped_posts created by this run
 
-Poll every 3-5s until `is_terminal: true`. Typical scrape runs complete in 30-90s depending on batch size.
+Poll every 3-5s until `is_terminal: true` or `status: "partial"`. Typical scrape runs complete in 30-90s depending on batch size.
 
 Then fetch the actual posts:
 ```
@@ -171,13 +171,14 @@ GET /v1/content-studio/analyzed-posts?limit=20
     "tone": "..."
   },
   "metadata": { "topic": "Marketing", "tags": ["hooks"], "audience": "Solo founders", "multimodal_analysis": true, "post_type": "reel" },
-  "status": "unprocessed | refining | refined | failed",
-  "source_type": "reel | image | carousel",
+  "status": "unprocessed | refining | refined | processed | failed",
+  "source_type": "reel | image | carousel | scheduled",
   "scheduled_post_id": null,
   "created_at": "...",
   "processed_at": null
 }
 ```
+`metadata` is only returned by `GET /v1/content-studio/analyzed-posts/{id}`; the list omits it. `source_type: "scheduled"` rows are auto-analyses of your own scheduled posts made during caption generation.
 **Note:** `analysis` is returned as a JSON object directly (not a stringified blob). For image/carousel posts, sub-keys shift slightly: `visual_composition`, `color_psychology`, `slide_narrative_arc`, `swipe_triggers`, `information_architecture` may appear instead of `audio_elements`. Status meanings: `unprocessed` = analysis ready but no idea generated yet; `refined` = idea was generated from this analysis.
 
 Synthesize into an intelligence brief:
@@ -259,7 +260,7 @@ GET /v1/instagram/insights
 ```
 Pull recent performance data - what formats/times performed best.
 
-**From Content Studio (avoid repeats):**
+**From Studio (avoid repeats):**
 ```
 GET /v1/content-studio/ideas?status=approved&limit=20
 ```
@@ -333,7 +334,7 @@ Display the idea table with all 10 ideas. Confirm pushed to IdeaPad. Tell user:
 
 Pulls the current state of IdeaPad and shows ideas grouped by **journey stage**.
 
-> **Unified ideas model (v1.5):** IdeaPad notes and Content Studio "Idea Inbox" ideas now live in ONE
+> **Unified ideas model (v1.5):** IdeaPad notes and Studio "Idea Inbox" ideas now live in ONE
 > table (`content_ideas`), distinguished by `origin` (`manual`/`skill` = IdeaPad, `competitor` = Inbox).
 > The two API surfaces are origin-filtered VIEWS of the same store — `/v1/ideapad/notes` returns
 > manual/skill, `/v1/content-studio/ideas` returns competitor. Both keep their existing request/response
@@ -373,7 +374,7 @@ To detect **planned** notes, cross-reference `GET /v1/calendar?from=...&to=...` 
 ┌─────────────────────────────────────────────────┐
 │ IDEAPAD REVIEW - Batch 2026-05-17               │
 ├─────────────────────────────────────────────────┤
-│ 🚀 Pushed to pipeline (4)  → Idea Inbox          │
+│ 🚀 Pushed (4)  → ready for scripts              │
 │   1. "I automated my entire..." [Reel]          │
 │   2. "Stop posting at 9am..." [Carousel]        │
 │   3. "My client fired me..." [Reel]             │
@@ -475,7 +476,7 @@ Then generate script:
 POST /v1/scripts/generate
 { "idea_id": "{idea_id}", "user_custom_idea": "{expanded brief from ai_expanded}" }
 ```
-Response: `{ "script_id": "uuid", "revision_number": 1, "provider": "gemini" }`
+Response: `{ "success": true, "data": { "success": true, "script_id": "uuid", "revision_number": 1, "provider": "gemini" } }`. The idea must be at stage `approved` or `scripted`.
 
 Script output includes: hook, scene breakdown, voiceover text, text overlays, CTA, and timing.
 
@@ -569,7 +570,7 @@ If the content is already scheduled:
 POST /v1/captions/generate
 { "scheduled_post_id": "{id}" }
 ```
-Response: `{ "caption": "...", "hashtags": ["#contentcreator", "#reels"] }`
+Response: `{ "success": true, "data": { "success": true, "caption": "... #contentcreator #reels", "video_analysis": { "suggested_hashtags": [...] } } }`. Hashtags are inside the `caption` text; there is no separate `hashtags` field.
 
 Or generate manually using knowledge base context and write-caption rules above.
 
@@ -589,7 +590,7 @@ POST /v1/content-bank/create
 }
 ```
 
-For carousels with multiple slides, the `content_bank_item_media` children are auto-created when multiple URLs are provided.
+The API stores one `media_url` per item. Multi-slide carousel media can only be added in the app.
 
 #### Step 7: Tag produced ideas
 
@@ -684,11 +685,12 @@ POST /v1/posts/schedule
   "scheduled_at": "{ISO 8601 UTC timestamp}",
   "instagram_account_id": "{account_id}",
   "media_url": "{media_url from content bank}",
-  "media_type": "{reel|image|carousel|story}",
-  "thumbnail_url": "{thumbnail if reel}"
+  "media_type": "{reel|image|story}",
+  "thumbnail_url": "{public https JPEG, reels only}",
+  "use_as_cover": true
 }
 ```
-`media_type` accepts: `reel`, `image`, `carousel`, or `story`. For `story`, omit/leave caption empty — stories do not display feed captions.
+`media_type` accepts: `reel`, `image`, `carousel`, or `story`, but a `carousel` scheduled here fails at publish (this endpoint creates no slide children): schedule carousels from the app. `thumbnail_url` becomes the Instagram reel cover only with `use_as_cover: true`. For `story`, omit/leave caption empty — stories do not display feed captions.
 
 ##### Trial Reels
 A reel can go out as an Instagram Trial Reel (shown to non-followers first). Add to the schedule body:
@@ -723,7 +725,7 @@ POST /v1/stories/post
 ```
 GET /v1/stories
 ```
-Returns the workspace's last 30 days of scheduled / published stories.
+Returns the workspace's stories newest first (paged: `limit` default 20, max 50; optional `status` filter).
 
 #### Step 6: Update Content Bank Status
 ```
