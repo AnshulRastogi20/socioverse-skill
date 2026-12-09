@@ -90,8 +90,8 @@ The complete table of the routes that existed before the app-wide release. App-w
 | DELETE | `/v1/leads/:id` | lead_bank |
 | GET | `/v1/messages` | messages |
 | POST | `/v1/messages/send` | messages |
-| GET | `/v1/biolink/profile` | biolink |
-| POST | `/v1/biolink/profile/update` | biolink |
+| GET | `/v1/biolink/profile` | biolink (DEPRECATED, sunset 2027-03-31; use `/v1/planets/pages`) |
+| POST | `/v1/biolink/profile/update` | biolink (DEPRECATED, sunset 2027-03-31; use `/v1/planets/pages`) |
 | GET | `/v1/knowledge` | knowledge |
 | POST | `/v1/knowledge/upload` | knowledge |
 | DELETE | `/v1/knowledge/:id` | knowledge |
@@ -119,10 +119,10 @@ The complete table of the routes that existed before the app-wide release. App-w
 | POST | `/v1/links/confirm` | content_bank |
 | PATCH | `/v1/links/:id` | content_bank |
 | DELETE | `/v1/links/:id` | content_bank |
-| GET | `/v1/products` | content_bank |
-| POST | `/v1/products/create` | content_bank |
-| PATCH | `/v1/products/:id` | content_bank |
-| DELETE | `/v1/products/:id` | content_bank |
+| GET | `/v1/products` | content_bank or planets_catalog (DEPRECATED, sunset 2027-03-31; use `/v1/planets/products`) |
+| POST | `/v1/products/create` | content_bank or planets_catalog (DEPRECATED; member needs `planets.edit`) |
+| PATCH | `/v1/products/:id` | content_bank or planets_catalog (DEPRECATED; member needs `planets.edit`) |
+| DELETE | `/v1/products/:id` | content_bank or planets_catalog (DEPRECATED; member needs `planets.edit`) |
 | GET | `/v1/sequences/:id/steps` | sequences |
 | PUT | `/v1/sequences/:id/steps` | sequences |
 | GET | `/v1/sequences/:id/analytics` | sequences |
@@ -135,3 +135,16 @@ The complete table of the routes that existed before the app-wide release. App-w
 | GET | `/v1/content-studio/account-analysis` | content_studio |
 | POST | `/v1/content-studio/account-analysis` | content_studio |
 | GET | `/v1/content-studio/account-analysis/:id` | content_studio |
+| GET | `/v1/content-studio/usage` | content_studio |
+| GET | `/v1/stories` | publishing |
+| POST | `/v1/stories/post` | publishing |
+| GET | `/v1/dm/automations` | automations |
+| POST | `/v1/dm/automations` | automations |
+| GET | `/v1/dm/automations/:id` | automations |
+| PATCH | `/v1/dm/automations/:id` | automations |
+| POST | `/v1/dm/automations/:id/validate` | automations |
+| POST | `/v1/dm/automations/:id/publish` | automations |
+| POST | `/v1/dm/automations/:id/disable` | automations |
+| GET | `/v1/dm/automations/:id/runs` | automations |
+| GET | `/v1/dm/runs/:id` | automations |
+| GET | `/v1/dm/accounts/:id/webhook-health` | instagram |

@@ -16,12 +16,12 @@
 | IDEMPOTENCY_KEY_REQUIRED | 400 | The route has an external effect; add the header |
 | IDEMPOTENCY_KEY_REUSED | 422 | Same key, different body. Use a new key only for a genuinely new action |
 | IDEMPOTENCY_IN_PROGRESS | 409 | The first request is still running; wait and retry with the same key |
-| CONFLICT | 409 | State conflict; `error.reason` names it (slot_unavailable, not_active, stale revision) |
+| CONFLICT | 409 | State conflict; `error.reason` names it when there is one (e.g. slot_unavailable, not_active, paid_booking_requires_refund, event_sold_out, ticket_revoked, stale_profile_revision). Optimistic-concurrency conflicts on pages, forms and booking types carry no reason: re-read and retry |
 | PRECONDITION_FAILED | 422 | Something must be connected or set first |
 | SERVICE_UNAVAILABLE | 503 | A provider did not answer; retry with the same key |
 
 ### Pagination
-All list endpoints: `?limit=50&offset=0` (max 100). Response includes `meta.pagination.has_more`.
+Offset lists: `?limit=&offset=` (max 100; default 50 on the original routes, 20 on app-wide routes); the response carries `meta.pagination.has_more`. Cursor lists (`/v1/planets/activity`): `?cursor=<next_cursor>`, limit up to 200, response `meta.cursor.{next_cursor,has_more}`. Some small lists are unpaginated (`/v1/webhooks`, `/v1/content-bank/collections`, `/v1/instagram/accounts`, `/v1/auto-reply`, `/v1/automations/:id/button-links`, `/v1/sequences/:id/steps`).
 
 ### Error Codes
 | Code | HTTP | Action |
@@ -33,19 +33,36 @@ All list endpoints: `?limit=50&offset=0` (max 100). Response includes `meta.pagi
 | PLAN_NO_API_ACCESS | 403 | Upgrade plan to one with API access |
 | SUBSCRIPTION_INACTIVE | 403 | Renew subscription |
 | TRIAL_EXPIRED | 403 | Subscribe to a paid plan |
-| PLAN_LIMIT_REACHED | 403 | Upgrade to increase limits (e.g. max automations) |
+| PLAN_LIMIT_REACHED | 403 / 402 | Upgrade to increase limits (e.g. max automations). 402 on lead-magnet generate/regenerate-pdf and account analysis |
 | RATE_LIMIT_EXCEEDED | 429 | Wait 60s, retry |
 | DAILY_LIMIT_EXCEEDED | 429 | Wait until next day |
-| QUOTA_EXCEEDED | 429 | Wait for monthly reset or upgrade |
+| QUOTA_EXCEEDED | 429 / 402 | Wait for monthly reset or upgrade. 402 on `/v1/content-studio/run-pipeline` and `/v1/competitors/scrape` |
 | NOT_FOUND | 404 | Verify resource ID exists |
 | METHOD_NOT_ALLOWED | 405 | Wrong HTTP method for this endpoint |
 | INVALID_REQUEST | 400 | Check required fields |
 | INVALID_ARGUMENTS | 400 | A calendar/reports field failed validation (date YYYY-MM-DD, time HH:mm, pre-production status, range up to 366 days, recipient email); the message names the field |
-| FORBIDDEN | 403 | Slot is linked to a publishing job (manage it in Calendar), or weekly reports are not on this plan |
+| FORBIDDEN | 403 | Weekly reports are not on this plan, or (agent tools only) the calendar slot is linked to a publishing job |
 | BODY_TOO_LARGE | 413 | Request body exceeds 1MB limit |
+| PAYLOAD_TOO_LARGE | 413 | MCP request body exceeds 1MB |
+| VALIDATION_ERROR | 400 | Templates, sequences, links, products or auto-reply input failed validation; the message names the field |
+| DM_STALE_REVISION | 409 | DM V2 draft or published version changed since your read; re-read and resend with the new revision |
+| DM_DEFINITION_INVALID | 422 | The FlowDefinitionV1 failed validation |
+| DM_ACCOUNT_DISCONNECTED | 409 | The flow's Instagram account must be reconnected first |
+| DM_TENANT_ACCESS_DENIED | 403 | The resource belongs to another workspace |
+| DM_OPERATION_FAILED | 500 | DM V2 operation failed; retry once, then report |
+| UPLOAD_NOT_READY | 409 | Asset Bank upload not finished; upload the file, then confirm |
+| ALREADY_EXISTS | 409 | That uploaded file is already attached to an Asset Bank item |
+| ASSET_IN_USE | 409 | The asset is attached to an automation; detach it first |
+| STORAGE_LIMIT_REACHED | 402 | Asset Bank storage is full on this plan |
+| FILE_TOO_LARGE | 413 | The upload exceeds the file size limit |
+| UNSUPPORTED_MEDIA_TYPE | 415 | That file type is not accepted |
+| STORAGE_DELETE_FAILED | 502 | The stored file could not be deleted; retry |
+| PDF_REGENERATION_FAILED | 500 | Lead magnet PDF re-render failed; retry once |
+| DETACH_FAILED | 500 | Automation delete stopped because its message history could not be detached; nothing was deleted, retry |
+| DEPENDENCY_UNAVAILABLE | 502 | Account analysis could not start; nothing was charged, retry |
 | AI_GENERATION_FAILED | 500 | Lead magnet content generation failed; retry once, then report |
 | GONE | 410 | Endpoint retired; the message names the replacement |
-| PLAN_FEATURE_LOCKED | 402 | Feature not in this plan; tell the user which plan adds it |
+| PLAN_FEATURE_LOCKED | 402 | Feature not in this plan; tell the user which plan adds it. 402 on account analysis; on proxied routes (`/v1/videos/analyze`, `/v1/knowledge/upload`, `/v1/instagram/profile/lookup`) it arrives as 502 `INTERNAL_ERROR` with message `PLAN_FEATURE_LOCKED` |
 | INTERNAL_ERROR | 500 / 502 | 500: unexpected error, report to support. 502 on the original AI, messaging and publishing routes: the service behind the route refused; its message (e.g. "Lead not found") is the reason |
 | REPORT_NOT_READY | 422 | Report PDF is still generating - wait and retry |
 

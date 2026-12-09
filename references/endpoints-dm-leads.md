@@ -1,6 +1,6 @@
 # DM and Leads
 
-DM automations (V1 and V2 flows), templates, auto-replies, the Asset Bank, sequences, messaging, the Lead Bank, lead magnets, and the new DM profile, diagnostics and Leads analytics routes.
+DM automations (V1 and V2 flows), templates, auto-replies, the Asset Bank, sequences, messaging, Leads, lead magnets, and the new DM profile, diagnostics and Leads analytics routes.
 
 ## App-wide routes: DM
 
@@ -46,6 +46,9 @@ GET  /v1/dm/automations/:id/runs
 GET  /v1/dm/runs/:id
 GET  /v1/dm/accounts/:id/webhook-health
 ```
+
+All need scope `automations`, except `webhook-health`, which needs `instagram`.
+
 
 Create an inactive draft with `POST /v1/dm/automations` using
 `{ legacy, definition, mappings? }`. Replace that draft at
@@ -142,10 +145,11 @@ POST /v1/automations/create
   "trigger_params": {
     "keywords": ["guide", "send", "yes"]
   },
-  "message_text": "Here's your guide 👉 {{link}}",
+  "message_text": "Here's your guide 👉 https://your-link",
   "is_active": true
 }
 ```
+`{{link}}` is not a variable and is sent as typed. Put the URL in the text, write `{link:Name}` with the name of a saved link (it becomes a button and leaves the text), or attach buttons with `PUT /v1/automations/{id}/button-links`.
 The reply text is matched case-insensitively against the keyword list. Leave `keywords` off to match every reply.
 
 **Story Reply (specific story only, e.g. one with a CTA):**
@@ -227,7 +231,7 @@ POST /v1/sequences/start
 { "action": "start", "sequence_id": "{id}", "lead_id": "{lead_id}", "product_id": "{optional}" }
 ```
 Always send `"action": "start"` (omitting it runs `process`, which needs a `conversation_id`). There is no pause/resume action: pause a whole sequence with `PATCH /v1/sequences/{id}` `{ "is_active": false }`.
-Response: `{ "success": true, "step_processed": 1, "step_type": "message" }`
+Response: `{ "success": true, "data": { "success": true, "step_processed": 1, "step_type": "message" }, "meta": {...} }` (or `data.skipped: "sequence_inactive"` when the sequence is paused). `start` begins at step position 1.
 
 #### `lead-magnet` - Generate & custom-theme lead magnets
 
@@ -244,7 +248,7 @@ POST /v1/lead-magnets/generate
   "logo_url": "https://example.com/logo.png" // Optional: URL of custom logo
 }
 ```
-Response: `{ "id": "uuid", "title": "...", "subtitle": "...", "status": "ready", "pdf_url": "https://..." }`
+Response (201): `{ "id": "uuid", "title": "...", "subtitle": "...", "status": "ready", "pdf_url": "https://..." }`. If the PDF render fails it is still 201 with `"status": "draft"` and `"pdf_url": null`. If a ready magnet with the same title exists, it returns 200 with `"deduplicated": true` and that magnet.
 
 **Regenerate / update PDF styling for an existing lead magnet:**
 ```bash
@@ -314,8 +318,8 @@ GET /v1/leads/{id}
 POST /v1/leads/create
 {
   "ig_username": "targetuser",
-  "source_type": "manual|automation|comment|dm",
-  "stage": "new|warm|hot|customer|lost",
+  "source_type": "manual|api|comment|dm|inbound_dm|story_reply|ad|import|biolink|contact_form",
+  "stage": "new|engaged|qualified|converted|lost",
   "tags": ["agency-owner", "interested-in-automation"],
   "full_name": "John Doe",
   "email": "john@example.com",
@@ -340,7 +344,7 @@ DELETE /v1/leads/{id}
 POST /v1/instagram/profile/lookup
 { "username": "targetuser" }
 ```
-Returns public profile data: bio, follower count, post count, category.
+Returns `username`, `display_name`, `biography`, `followers_count`, `following_count`, `media_count`, `profile_picture_url`, `is_verified`, `is_private`, `cached`, `fetched_at`.
 
 #### `message` - Send DM to lead
 ```
@@ -395,6 +399,8 @@ Agent tools can list and filter these assets but cannot upload binary files.
 
 Products back the `{product_*}` variables the DM renderer resolves at send time.
 
+**Deprecated:** `/v1/products*` responses carry `Deprecation` and `Sunset: 2027-03-31` headers; the successor is `/v1/planets/products` ([endpoints-planets](endpoints-planets.md)). Scope `content_bank` or `planets_catalog`; writes need the member permission `planets.edit` (reads: `planets.edit` or `planets.revenue.view`).
+
 ```
 GET    /v1/products?status=published
 POST   /v1/products/create     { title, slug, type?, price_cents?, currency?, status? }
@@ -429,8 +435,10 @@ PUT /v1/sequences/{id}/steps
                  { "step_type": "message", "template_id": "uuid" } ] }
 ```
 
-**Ordered replace-set.** Array order becomes `position`, so you cannot end up
-with two step 3s. Max 50 steps. `step_type` is one of `message`, `wait`,
+**Ordered replace-set.** Array order becomes `position` (stored 0-based: the
+first item is position 0), so you cannot end up with two step 3s. `POST
+/v1/sequences/start` begins at position 1, so a sequence written through this
+route skips its first array item today: put a short `wait` step first. Max 50 steps. `step_type` is one of `message`, `wait`,
 `condition`, `action`.
 
 ### Sequence analytics
@@ -463,8 +471,11 @@ The PUT upserts, so repeating it updates the same row instead of failing.
 GET /v1/leads/{id}/interactions?interaction_type=comment
 ```
 
-Read-only. `interaction_type` is one of `comment`, `inbound_dm`, `dm_reply`,
-`contact_form_submitted`. Comment rows carry `metadata.comment_id` and
+Read-only. `interaction_type` values include `comment`, `inbound_dm`, `dm_reply`,
+`dm_sent`, `manual_dm_sent`, `dm_received`, `email_captured`, `phone_captured`,
+`link_clicked`, `call_booked`, `lead_magnet_sent`, `email_sent`, `email_opened`,
+`follow_confirmed`, `opted_out`, `contact_form_submitted`, `seen`, `reaction`,
+`referral`, `postback`, `menu_tap`, `ice_breaker_tap`, `live_comment`, `mention`, `echo`. Comment rows carry `metadata.comment_id` and
 `metadata.media_id`.
 
 **This is also how you reason about the messaging window.** A `comment` opens a
